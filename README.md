@@ -1,9 +1,2 @@
-# TriPlay
-
-Plateforme web de mini-jeux avec classement en temps réel.
-
-## Technologies
-- Python
-- Flask
-- Redis
-- HTML / CSS / JavaScript
+# Triplay
+Triplay est une plateforme de mini jeux avec un classement globale des joueurs.
