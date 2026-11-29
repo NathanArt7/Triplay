@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Mon tableau de bord · TriPlay{% endblock %}{% block content %}
+<h1 style="font-size:2.2rem">Bonjour {{ user.nom }}</h1>
+<div class="total"><div><div class="small">Score global</div><div class="score">{{ stats.total }}</div></div>
+<div><div class="small">Votre rang</div><div class="score" style="color:var(--ink)">{{ '#' ~ stats.rank if stats.rank else 'Non classé' }}</div></div></div>
+<div class="grid g3">
+{% for g in [('click','Click Challenge',stats.click),('typing','Typing Challenge',stats.typing),('quiz','Quiz Challenge',stats.quiz)] %}
+<div class="card game {{ g[0] }}"><h3>{{ g[1] }}</h3><div class="score">{{ g[2] }}</div><p class="small">points cumulés</p>
+<a class="btn" style="background:var(--c)" href="{{ url_for('play', game=g[0]) }}">Jouer</a></div>{% endfor %}
+</div>{% endblock %}

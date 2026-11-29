@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}{{ title }} · TriPlay{% endblock %}{% block content %}
+<section class="card game {{ game }}" data-game="{{ game }}" data-duration="{{ duration }}">
+  <h1 class="game-title">{{ title }}</h1>
+  <p>{{ rules }}</p>
+  <p class="demo-note">Mode entraînement : ce score est calculé dans le navigateur et n’est pas enregistré au classement.</p>
+  <div class="hud" aria-label="Progression de la partie">
+    <span>Temps : <span id="timer">{{ duration if duration else '—' }}</span>{% if duration %} s{% endif %}</span>
+    <span>Score : <span id="live-score">0</span></span>
+  </div>
+  <div class="arena" id="arena">
+    <div class="game-intro" id="game-intro">
+      <h2>Prêt à jouer ?</h2>
+      <p>Installez-vous, puis lancez la partie quand vous êtes prêt.</p>
+      <button class="btn" id="start" type="button" style="background:var(--c)">Commencer</button>
+    </div>
+  </div>
+  <p id="game-status" class="game-status" role="status" aria-live="polite"></p>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/game.js') }}" defer></script>{% endblock %}

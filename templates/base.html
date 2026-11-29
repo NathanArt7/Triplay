@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}TriPlay{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head><body>
+<header class="nav"><div class="wrap">
+<a class="logo" href="{{ url_for('index') }}">TriPlay</a>
+<button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation">
+<span class="sr-only">Ouvrir le menu</span><span aria-hidden="true">☰</span>
+</button>
+<nav class="nav-links" id="primary-navigation" aria-label="Navigation principale">
+<a class="link" href="{{ url_for('leaderboard') }}">Classement</a>
+{% if user %}
+<a class="link" href="{{ url_for('dashboard') }}">Mon tableau de bord</a>
+{% if user.role == 'admin' %}<a class="link" href="{{ url_for('admin') }}">Administration</a>{% endif %}
+<a class="link" href="{{ url_for('logout') }}">Se déconnecter</a>
+{% else %}
+<a class="link" href="{{ url_for('login') }}">Se connecter</a>
+<a class="btn" href="{{ url_for('register') }}">Créer un compte</a>
+{% endif %}
+</nav>
+</div></header>
+<a class="skip-link" href="#main-content">Aller au contenu principal</a>
+<main class="wrap" id="main-content">
+{% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ cat }}" role="alert">{{ msg }}</div>{% endfor %}
+{% block content %}{% endblock %}
+</main>
+<footer>TriPlay · projet académique IAI-Togo GLSI-3</footer>
+{% block scripts %}{% endblock %}
+<script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body></html>

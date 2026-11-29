@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Créer un compte · TriPlay{% endblock %}{% block content %}
+<div class="card" style="max-width:480px;margin:auto"><h2>Créer un compte</h2>
+<form class="stack" method="post">
+<label>Pseudo<input name="nom" required minlength="3" maxlength="20" autocomplete="username"></label><label>Adresse e-mail<input type="email" name="email" required autocomplete="email"></label>
+<label>Mot de passe<input type="password" name="password" required minlength="8" autocomplete="current-password"></label>
+<button class="btn" type="submit">Créer un compte</button></form>
+<p class="small">Déjà inscrit ? <a href="{{ url_for('login') }}">Connectez-vous</a>.</p></div>
+{% endblock %}
