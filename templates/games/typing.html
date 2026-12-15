@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Typing Challenge · TriPlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/typing_quiz.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Aller au contenu principal</a>
+
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="{{ '/dev' if is_dev_mode else '/' }}">
+        <span class="brand-mark" aria-hidden="true"></span>
+        TriPlay
+      </a>
+
+      <button
+        type="button"
+        class="nav-toggle"
+        aria-expanded="false"
+        aria-controls="primary-nav"
+      >
+        Menu
+      </button>
+
+      <div class="nav-menu" id="primary-nav">
+        <nav class="nav-links" aria-label="Navigation principale">
+          {% if is_dev_mode %}
+            <a class="nav-link" href="/dev">Tableau de bord</a>
+          {% endif %}
+          <a class="nav-link is-active" href="/games/typing/" aria-current="page">Typing Challenge</a>
+          <a class="nav-link" href="/games/quiz/">Quiz Challenge</a>
+        </nav>
+
+        {% if user %}
+          <div class="player-tag">
+            <span class="player-tag-label">Joueur</span>
+            <span>{{ user.nom }}</span>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="page-main" id="main-content">
+    <div
+      id="typing-app"
+      data-start-url="{{ url_for('typing_game.start_typing') }}"
+      data-submit-url="{{ url_for('typing_game.submit_typing') }}"
+      data-history-url="{{ url_for('typing_game.typing_history') }}"
+      data-duration="{{ duration }}"
+      data-max-score="{{ max_score }}"
+      data-authenticated="{{ 'true' if user else 'false' }}"
+    >
+      <section class="page-hero">
+        <div class="wrap">
+          <div class="hero-grid">
+            <div>
+              <p class="eyebrow">Mini-jeu · Saisie</p>
+              <h1 class="page-title">Typing Challenge</h1>
+              <p class="page-lead">
+                Recopiez le texte affiché avec régularité et précision. Votre score combine vitesse de frappe et exactitude.
+              </p>
+              <p class="rule-line">
+                {{ duration }} secondes · Vitesse (MPM) et précision (%) · {{ max_score }} pts max
+              </p>
+            </div>
+
+            <div class="setup-bar" id="typing-intro">
+              <div class="setup-row">
+                <div class="field">
+                  <label class="field-label" for="typing-category">Thème du texte</label>
+                  <select class="select-control" id="typing-category">
+                    <option value="toutes">Tous les thèmes</option>
+                    {% for cat in categories %}
+                      <option value="{{ cat.nom }}">{{ cat.nom }} ({{ cat.nombre }})</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  id="typing-start-btn"
+                  class="btn btn-primary"
+                  {% if not user %}disabled{% endif %}
+                >
+                  Commencer
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {% if not user %}
+            <div class="notice notice-warn" role="alert">
+              Connectez-vous pour démarrer une partie et enregistrer votre score au classement.
+            </div>
+          {% endif %}
+
+          <div id="typing-error" class="notice notice-error hidden" role="alert"></div>
+        </div>
+      </section>
+
+      <!-- Zone active de saisie -->
+      <section class="workspace-section hidden" id="typing-play-area" aria-label="Partie en cours">
+        <div class="wrap">
+          <div class="telemetry-bar">
+            <div class="telemetry-group">
+              <div class="metric metric-timer" id="timer-box">
+                <span class="metric-label">Temps restant</span>
+                <span class="metric-value">
+                  <span id="typing-timer">{{ duration }}</span><span class="metric-unit">s</span>
+                </span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Vitesse</span>
+                <span class="metric-value">
+                  <span id="typing-wpm">0</span><span class="metric-unit">MPM</span>
+                </span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Précision</span>
+                <span class="metric-value">
+                  <span id="typing-accuracy">100</span><span class="metric-unit">%</span>
+                </span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Progression</span>
+                <span class="metric-value">
+                  <span id="typing-progress">0</span><span class="metric-unit">%</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="stage-actions">
+              <button type="button" id="typing-restart-btn" class="btn btn-quiet btn-sm">Nouveau texte</button>
+              <button type="button" id="typing-change-theme-btn" class="btn btn-quiet btn-sm">Changer de thème</button>
+            </div>
+          </div>
+
+          <div class="progress-rail" aria-hidden="true">
+            <div class="progress-bar" id="typing-progress-bar"></div>
+          </div>
+
+          <div class="typing-stage" id="typing-stage">
+            <div class="typing-stage-head">
+              <span class="typing-doc-title" id="typing-text-title">Texte de référence</span>
+              <span class="typing-doc-cat" id="typing-text-category"></span>
+            </div>
+
+            <label class="sr-only" for="typing-input">Zone de saisie du texte affiché</label>
+            <textarea
+              id="typing-input"
+              class="typing-capture"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+            ></textarea>
+
+            <div
+              id="typing-prompt"
+              class="typing-prompt"
+              aria-label="Texte à recopier"
+            ></div>
+
+            <div id="typing-focus-hint" class="focus-hint hidden">
+              Cliquez sur le texte pour reprendre la saisie.
+            </div>
+
+            <div class="stage-footer">
+              <p id="typing-status" class="stage-status" role="status" aria-live="polite">
+                Commencez à taper directement — le copier-coller est désactivé.
+              </p>
+              <button type="button" id="typing-submit-btn" class="btn btn-primary">
+                Terminer et valider
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Résultat validé -->
+      <section class="workspace-section hidden" id="typing-result" aria-live="polite">
+        <div class="wrap">
+          <div class="result-layout">
+            <div class="result-lead">
+              <div>
+                <p class="eyebrow">Partie validée</p>
+                <div class="result-score">
+                  <span id="res-points">0</span>
+                  <span class="result-score-max">/ {{ max_score }}</span>
+                </div>
+                <p class="result-rank-line" id="res-rank">Classement en attente</p>
+                <p class="result-summary" id="res-summary"></p>
+              </div>
+
+              <div class="result-actions">
+                <button type="button" id="typing-replay-btn" class="btn btn-primary">Rejouer</button>
+                <button type="button" id="typing-result-theme-btn" class="btn btn-secondary">Changer de thème</button>
+                <a href="/games/quiz/" class="btn btn-quiet">Passer au Quiz</a>
+              </div>
+            </div>
+
+            <ul class="breakdown-list" aria-label="Détail de la performance">
+              <li class="breakdown-row">
+                <span class="breakdown-label">Vitesse</span>
+                <span class="breakdown-value" id="res-vitesse">0 MPM</span>
+              </li>
+              <li class="breakdown-row">
+                <span class="breakdown-label">Précision</span>
+                <span class="breakdown-value" id="res-precision">0 %</span>
+              </li>
+              <li class="breakdown-row">
+                <span class="breakdown-label">Caractères justes</span>
+                <span class="breakdown-value" id="res-correct">0</span>
+              </li>
+              <li class="breakdown-row">
+                <span class="breakdown-label">Erreurs</span>
+                <span class="breakdown-value" id="res-errors">0</span>
+              </li>
+              <li class="breakdown-row">
+                <span class="breakdown-label">Cumul Typing</span>
+                <span class="breakdown-value" id="res-typing-total">0 pts</span>
+              </li>
+              <li class="breakdown-row">
+                <span class="breakdown-label">Score global</span>
+                <span class="breakdown-value" id="res-global-score">0 pts</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      {% if user %}
+      <section class="history-band" id="typing-history-section">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 class="section-title">Historique récent</h2>
+            <span class="section-meta" id="typing-history-count">Chargement…</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Thème</th>
+                  <th class="num">Vitesse</th>
+                  <th class="num">Précision</th>
+                  <th class="num">Score</th>
+                </tr>
+              </thead>
+              <tbody id="typing-history-body">
+                <tr><td colspan="5" class="table-state">Chargement de l'historique…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      {% endif %}
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>TriPlay · IAI-TOGO GLSI-C</span>
+      <span>Typing Challenge &amp; Quiz Challenge</span>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='js/game_ui.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/typing_game.js') }}" defer></script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tableau de bord · TriPlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/typing_quiz.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Aller au contenu principal</a>
+
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="/dev">
+        <span class="brand-mark" aria-hidden="true"></span>
+        TriPlay
+      </a>
+
+      <button
+        type="button"
+        class="nav-toggle"
+        aria-expanded="false"
+        aria-controls="primary-nav"
+      >
+        Menu
+      </button>
+
+      <div class="nav-menu" id="primary-nav">
+        <nav class="nav-links" aria-label="Navigation principale">
+          <a class="nav-link is-active" href="/dev" aria-current="page">Tableau de bord</a>
+          <a class="nav-link" href="/games/typing/">Typing Challenge</a>
+          <a class="nav-link" href="/games/quiz/">Quiz Challenge</a>
+        </nav>
+
+        <div class="player-tag">
+          <span class="player-tag-label">Joueur</span>
+          <span>{{ active_player.nom }}</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-main" id="main-content">
+    <div class="wrap hub-grid">
+      <div class="hub-stack">
+        <section>
+          <p class="eyebrow">TriPlay · Environnement local</p>
+          <h1 class="page-title">Épreuves Typing &amp; Quiz</h1>
+          <p class="page-lead">
+            Lancez une partie sous le profil actif et suivez l'actualisation immédiate du classement général.
+          </p>
+          <p class="rule-line">Stockage actif : {{ redis_mode }}</p>
+        </section>
+
+        <section aria-label="Mini-jeux disponibles">
+          <div class="section-head">
+            <h2 class="section-title">Mini-jeux</h2>
+            <span class="section-meta">2 épreuves</span>
+          </div>
+
+          <div class="game-list">
+            <article class="game-entry">
+              <div>
+                <h3 class="game-entry-title">Typing Challenge</h3>
+                <p class="game-entry-desc">
+                  Recopiez un texte français sans faute de frappe avant la fin du chronomètre.
+                </p>
+                <p class="game-entry-meta">60 secondes · vitesse (MPM) et précision · 100 pts max</p>
+              </div>
+              <a class="btn btn-primary" href="/games/typing/">Jouer</a>
+            </article>
+
+            <article class="game-entry">
+              <div>
+                <h3 class="game-entry-title">Quiz Challenge</h3>
+                <p class="game-entry-desc">
+                  Répondez à 10 questions sur Redis, le web, la culture générale et la logique.
+                </p>
+                <p class="game-entry-meta">10 questions · +10 juste · −5 faux · minimum 0 pt</p>
+              </div>
+              <a class="btn btn-primary" href="/games/quiz/">Jouer</a>
+            </article>
+          </div>
+        </section>
+
+        <section aria-label="Joueurs de démonstration">
+          <div class="section-head">
+            <h2 class="section-title">Profils de démonstration</h2>
+            <span class="section-meta">Changement de session</span>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Joueur</th>
+                  <th class="num">Click</th>
+                  <th class="num">Typing</th>
+                  <th class="num">Quiz</th>
+                  <th class="num">Total</th>
+                  <th class="num">Session</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for p in players %}
+                <tr class="{{ 'is-current-row' if p.active else '' }}">
+                  <td>{{ p.nom }}</td>
+                  <td class="num">{{ p.click }}</td>
+                  <td class="num">{{ p.typing }}</td>
+                  <td class="num">{{ p.quiz }}</td>
+                  <td class="num">{{ p.total }}</td>
+                  <td class="num">
+                    {% if p.active %}
+                      <span class="active-marker">Actif</span>
+                    {% else %}
+                      <a class="btn btn-secondary btn-sm" href="{{ url_for('dev_switch_user', user_id=p.id) }}">Activer</a>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <aside
+        class="panel-sticky"
+        id="live-leaderboard"
+        data-endpoint="/api/leaderboard?limit=10"
+        data-active-member="user:{{ active_id }}"
+        data-player-names='{{ player_name_map | tojson }}'
+        aria-label="Classement général en direct"
+      >
+        <div class="section-head">
+          <h2 class="section-title">Classement général</h2>
+          <span class="section-meta">En direct</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Rang</th>
+                <th>Joueur</th>
+                <th class="num">Score</th>
+              </tr>
+            </thead>
+            <tbody id="lb-rows">
+              <tr><td colspan="3" class="table-state">Chargement du classement…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="status-line">
+          <span id="lb-status" role="status" aria-live="polite">Synchronisation…</span>
+          <button type="button" id="lb-refresh-btn" class="btn btn-quiet btn-sm">Actualiser</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>TriPlay · IAI-TOGO GLSI-C</span>
+      <span>Typing Challenge &amp; Quiz Challenge</span>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='js/game_ui.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/dev_hub.js') }}" defer></script>
+</body>
+</html>
