@@ -1,0 +1,20 @@
+# Fichiers temporaires Python
+__pycache__/
+*.pyc
+
+# Environnement virtuel Python
+venv/
+.venv/
+
+# Variables d'environnement et secrets
+.env
+.env.*
+
+# Fichiers temporaires VS Code
+.vscode/
+
+# Fichiers générés par l'extension Modernize
+.github/modernize/.runtime/
+
+# Fichiers temporaires Windows
+Thumbs.db
