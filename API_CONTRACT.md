@@ -41,7 +41,9 @@ Toutes les réponses JSON suivent l'un des deux formats :
 | POST | /games/click/submit | clics, durée | points + score global | Romaric |
 | POST | /games/typing/submit | texte saisi, durée | points + score global | Otniel |
 | POST | /games/quiz/submit | réponses | points + score global | Otniel |
-| GET | /api/leaderboard?limit=10 | - | `{ok, data: [{rank, player, score}]}` | Cyrille |
+| GET | /api/leaderboard?limit=10&offset=0 | - | `{ok, data: [{rank, player, score}]}` | Cyrille |
+| GET | /api/leaderboard/me | - | `{ok, data: {rank, score}}` (login_required) | Cyrille |
+| GET | /api/leaderboard/count | - | `{ok, data: {count}}` | Cyrille |
 | POST | /admin/adjust | user_id, points, motif | nouveau score | à répartir |
 
 ## Commande CLI
