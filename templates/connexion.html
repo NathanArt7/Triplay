@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% block title %}Connexion{% endblock %}
+
+{% block styles %}
+  .onglets { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+  .onglet {
+    flex: 1; padding: 0.6rem; border: 2px solid var(--bordure); border-radius: 8px;
+    background: white; color: var(--texte); font-size: 1rem; cursor: pointer;
+  }
+  .onglet[aria-selected="true"] {
+    border-color: var(--vert); background: var(--vert-clair); font-weight: bold;
+  }
+  .champ { margin-bottom: 0.9rem; }
+  .champ label { display: block; font-size: 0.9rem; margin-bottom: 0.25rem; font-weight: bold; }
+  .champ input[type="text"], .champ input[type="email"], .champ input[type="password"] {
+    width: 100%; padding: 0.65rem; font-size: 1rem;
+    border: 2px solid var(--bordure); border-radius: 8px;
+  }
+  .champ input:focus { border-color: var(--vert); outline: none; }
+  .champ .aide { font-size: 0.8rem; color: var(--gris); margin-top: 0.2rem; }
+  .afficher { font-size: 0.85rem; margin-bottom: 0.9rem; display: flex; gap: 0.4rem; align-items: center; }
+  .alerte {
+    display: none; padding: 0.7rem; border-radius: 8px; margin-bottom: 0.9rem;
+    background: var(--erreur-fond); color: var(--erreur); font-size: 0.92rem;
+  }
+  .alerte.visible { display: block; }
+  #dejaConnecte { display: none; text-align: center; }
+  #dejaConnecte p { margin: 0 0 1rem; }
+  #dejaConnecte .bouton { margin-bottom: 0.6rem; }
+  [hidden] { display: none !important; }
+{% endblock %}
+
+{% block content %}
+<div class="conteneur">
+  <div class="carte">
+    <h1>Bienvenue sur TriPlay</h1>
+
+    <div id="dejaConnecte">
+      <p>Vous êtes connecté en tant que <b id="nomConnecte"></b>.</p>
+      <button type="button" class="bouton" id="btnContinuer">Continuer</button>
+      <button type="button" class="bouton secondaire" id="btnAutreCompte">Changer de compte</button>
+    </div>
+
+    <div id="formulaires">
+      <div class="onglets" role="tablist">
+        <button type="button" class="onglet" role="tab" id="ongletConnexion" aria-selected="true" aria-controls="panneauConnexion">Connexion</button>
+        <button type="button" class="onglet" role="tab" id="ongletInscription" aria-selected="false" aria-controls="panneauInscription">Inscription</button>
+      </div>
+
+      <div id="alerte" class="alerte" role="alert"></div>
+
+      <form id="panneauConnexion" novalidate>
+        <div class="champ">
+          <label for="loginEmail">Email</label>
+          <input type="email" id="loginEmail" autocomplete="email" required>
+        </div>
+        <div class="champ">
+          <label for="loginMdp">Mot de passe</label>
+          <input type="password" id="loginMdp" autocomplete="current-password" required>
+        </div>
+        <label class="afficher"><input type="checkbox" class="voirMdp"> Afficher le mot de passe</label>
+        <button type="submit" class="bouton" id="btnConnexion">Se connecter</button>
+      </form>
+
+      <form id="panneauInscription" novalidate hidden>
+        <div class="champ">
+          <label for="regNom">Nom ou pseudo</label>
+          <input type="text" id="regNom" autocomplete="nickname" maxlength="30" required>
+          <div class="aide">2 à 30 caractères. Ce nom apparaît dans le classement.</div>
+        </div>
+        <div class="champ">
+          <label for="regEmail">Email</label>
+          <input type="email" id="regEmail" autocomplete="email" required>
+          <div class="aide">Il ne sera jamais affiché publiquement.</div>
+        </div>
+        <div class="champ">
+          <label for="regMdp">Mot de passe</label>
+          <input type="password" id="regMdp" autocomplete="new-password" required>
+          <div class="aide">8 caractères minimum.</div>
+        </div>
+        <div class="champ">
+          <label for="regMdp2">Confirmer le mot de passe</label>
+          <input type="password" id="regMdp2" autocomplete="new-password" required>
+        </div>
+        <label class="afficher"><input type="checkbox" class="voirMdp"> Afficher les mots de passe</label>
+        <button type="submit" class="bouton" id="btnInscription">Créer mon compte</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var formulaires = document.getElementById("formulaires");
+  var dejaConnecte = document.getElementById("dejaConnecte");
+  var nomConnecte = document.getElementById("nomConnecte");
+  var alerte = document.getElementById("alerte");
+  var ongletConnexion = document.getElementById("ongletConnexion");
+  var ongletInscription = document.getElementById("ongletInscription");
+  var formConnexion = document.getElementById("panneauConnexion");
+  var formInscription = document.getElementById("panneauInscription");
+  var btnConnexion = document.getElementById("btnConnexion");
+  var btnInscription = document.getElementById("btnInscription");
+
+  // Destination après connexion : uniquement un chemin interne du site
+  function destination() {
+    var next = new URLSearchParams(location.search).get("next");
+    if (next && next.charAt(0) === "/" && next.charAt(1) !== "/" && next.indexOf("\\") === -1) {
+      return next;
+    }
+    return "/";
+  }
+
+  function afficherErreur(message) {
+    alerte.textContent = message;
+    alerte.classList.add("visible");
+  }
+
+  function effacerErreur() {
+    alerte.textContent = "";
+    alerte.classList.remove("visible");
+  }
+
+  function choisirOnglet(nom) {
+    var inscription = nom === "inscription";
+    ongletConnexion.setAttribute("aria-selected", inscription ? "false" : "true");
+    ongletInscription.setAttribute("aria-selected", inscription ? "true" : "false");
+    formConnexion.hidden = inscription;
+    formInscription.hidden = !inscription;
+    effacerErreur();
+    if (history.replaceState) {
+      history.replaceState(null, "", location.pathname + location.search + (inscription ? "#inscription" : ""));
+    }
+  }
+
+  ongletConnexion.addEventListener("click", function () { choisirOnglet("connexion"); });
+  ongletInscription.addEventListener("click", function () { choisirOnglet("inscription"); });
+
+  // Afficher / masquer les mots de passe
+  var cases = document.querySelectorAll(".voirMdp");
+  for (var i = 0; i < cases.length; i++) {
+    cases[i].addEventListener("change", function (e) {
+      var form = e.target.closest("form");
+      var champs = form.querySelectorAll('input[type="password"], input[data-mdp="1"]');
+      for (var j = 0; j < champs.length; j++) {
+        champs[j].type = e.target.checked ? "text" : "password";
+        champs[j].setAttribute("data-mdp", "1");
+      }
+    });
+  }
+
+  function envoyer(url, corps) {
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(corps)
+    }).then(function (resp) {
+      return resp.json().then(
+        function (data) { return { status: resp.status, data: data }; },
+        function () { return { status: resp.status, data: { ok: false, error: "Réponse inattendue du serveur" } }; }
+      );
+    });
+  }
+
+  function connecter(email, mdp) {
+    return envoyer("/auth/login", { email: email, mot_de_passe: mdp });
+  }
+
+  // Connexion
+  formConnexion.addEventListener("submit", function (e) {
+    e.preventDefault();
+    effacerErreur();
+    var email = document.getElementById("loginEmail").value.trim();
+    var mdp = document.getElementById("loginMdp").value;
+    if (!email || !mdp) {
+      afficherErreur("Saisissez votre email et votre mot de passe.");
+      return;
+    }
+    btnConnexion.disabled = true;
+    btnConnexion.textContent = "Connexion...";
+    connecter(email, mdp).then(function (r) {
+      if (r.data.ok) {
+        location.href = destination();
+        return;
+      }
+      afficherErreur(r.data.error || "Connexion impossible");
+      btnConnexion.disabled = false;
+      btnConnexion.textContent = "Se connecter";
+    }).catch(function () {
+      afficherErreur("Erreur réseau : réessayez dans un instant.");
+      btnConnexion.disabled = false;
+      btnConnexion.textContent = "Se connecter";
+    });
+  });
+
+  // Inscription (puis connexion automatique)
+  formInscription.addEventListener("submit", function (e) {
+    e.preventDefault();
+    effacerErreur();
+    var nom = document.getElementById("regNom").value.trim();
+    var email = document.getElementById("regEmail").value.trim();
+    var mdp = document.getElementById("regMdp").value;
+    var mdp2 = document.getElementById("regMdp2").value;
+
+    if (nom.length < 2 || nom.length > 30) {
+      afficherErreur("Le nom doit contenir entre 2 et 30 caractères.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      afficherErreur("Saisissez une adresse email valide.");
+      return;
+    }
+    if (mdp.length < 8 || mdp.length > 128) {
+      afficherErreur("Le mot de passe doit contenir entre 8 et 128 caractères.");
+      return;
+    }
+    if (mdp !== mdp2) {
+      afficherErreur("Les deux mots de passe ne sont pas identiques.");
+      return;
+    }
+
+    btnInscription.disabled = true;
+    btnInscription.textContent = "Création du compte...";
+    envoyer("/auth/register", { nom: nom, email: email, mot_de_passe: mdp }).then(function (r) {
+      if (!r.data.ok) {
+        afficherErreur(r.data.error || "Inscription impossible");
+        btnInscription.disabled = false;
+        btnInscription.textContent = "Créer mon compte";
+        return null;
+      }
+      return connecter(email, mdp).then(function (l) {
+        if (l.data.ok) {
+          location.href = destination();
+        } else {
+          choisirOnglet("connexion");
+          document.getElementById("loginEmail").value = email;
+          afficherErreur("Compte créé. Connectez-vous avec vos identifiants.");
+          btnInscription.disabled = false;
+          btnInscription.textContent = "Créer mon compte";
+        }
+      });
+    }).catch(function () {
+      afficherErreur("Erreur réseau : réessayez dans un instant.");
+      btnInscription.disabled = false;
+      btnInscription.textContent = "Créer mon compte";
+    });
+  });
+
+  // Déjà connecté ? On propose de continuer ou de changer de compte.
+  document.getElementById("btnContinuer").addEventListener("click", function () {
+    location.href = destination();
+  });
+  document.getElementById("btnAutreCompte").addEventListener("click", function () {
+    fetch("/auth/logout", { method: "POST" }).then(function () {
+      dejaConnecte.style.display = "none";
+      formulaires.style.display = "block";
+      location.reload();
+    });
+  });
+
+  fetch("/api/me")
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d && d.ok) {
+        nomConnecte.textContent = d.data.nom;
+        dejaConnecte.style.display = "block";
+        formulaires.style.display = "none";
+      }
+    })
+    .catch(function () { /* on affiche simplement les formulaires */ });
+
+  if (location.hash === "#inscription") choisirOnglet("inscription");
+})();
+</script>
+{% endblock %}
