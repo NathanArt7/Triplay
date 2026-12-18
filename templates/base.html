@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}TriPlay{% endblock %} — TriPlay</title>
+<style>
+  :root {
+    --vert: #27ae60;
+    --vert-fonce: #219a52;
+    --vert-clair: #e8f8f5;
+    --texte: #2c3e50;
+    --gris: #7f8c8d;
+    --bordure: #bdc3c7;
+    --fond: #f5f5f5;
+    --erreur: #c0392b;
+    --erreur-fond: #fdecea;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    margin: 0; background: var(--fond); color: var(--texte);
+  }
+  nav.top {
+    background: white; box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+    padding: 0.6rem 1rem;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem;
+  }
+  nav.top .brand { font-weight: bold; font-size: 1.15rem; color: var(--vert); text-decoration: none; }
+  nav.top .links { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; flex: 1; }
+  nav.top .links a { color: var(--texte); text-decoration: none; padding: 0.25rem 0; }
+  nav.top .links a:hover { color: var(--vert); }
+  nav.top .links a.actif { color: var(--vert); border-bottom: 2px solid var(--vert); }
+  #navUser { display: flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; }
+  #navUser a { color: var(--vert); text-decoration: none; font-weight: bold; }
+  .btn-lien {
+    background: none; border: 1px solid var(--bordure); border-radius: 6px;
+    padding: 0.3rem 0.7rem; font-size: 0.85rem; color: var(--texte); cursor: pointer;
+  }
+  .btn-lien:hover { border-color: var(--vert); color: var(--vert); }
+  main { padding: 1rem; }
+  .conteneur { max-width: 640px; margin: 0 auto; }
+  .carte {
+    background: white; border-radius: 12px; padding: 1.25rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 1rem;
+  }
+  h1 { font-size: 1.4rem; margin: 0 0 0.75rem; }
+  .bouton {
+    width: 100%; padding: 0.75rem; border: none; border-radius: 8px;
+    background: var(--vert); color: white; font-size: 1rem; font-weight: bold; cursor: pointer;
+  }
+  .bouton:hover:enabled { background: var(--vert-fonce); }
+  .bouton:disabled { background: #95a5a6; cursor: not-allowed; }
+  .bouton.secondaire { background: white; color: var(--texte); border: 2px solid var(--bordure); }
+  .bouton.secondaire:hover:enabled { background: #f8f9f9; border-color: var(--vert); }
+  .muted { color: var(--gris); font-size: 0.85rem; }
+  :focus-visible { outline: 3px solid var(--vert); outline-offset: 2px; }
+  @media (max-width: 480px) {
+    nav.top { padding: 0.5rem 0.75rem; }
+    main { padding: 0.75rem; }
+  }
+  {% block styles %}{% endblock %}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Navigation principale">
+  <a class="brand" href="/">TriPlay</a>
+  <div class="links">
+    <a href="/">Accueil</a>
+    <a href="/games/click/">Click</a>
+    <a href="/games/typing/">Typing</a>
+    <a href="/games/quiz/">Quiz</a>
+    <a href="/classement">Classement</a>
+  </div>
+  <div id="navUser"></div>
+</nav>
+
+<main>
+  {% block content %}{% endblock %}
+</main>
+
+<script>
+(function () {
+  // Marque le lien de la page courante
+  var links = document.querySelectorAll("nav.top .links a");
+  for (var i = 0; i < links.length; i++) {
+    var href = links[i].getAttribute("href");
+    var here = location.pathname;
+    if (href === here || (href !== "/" && here.indexOf(href) === 0)) {
+      links[i].classList.add("actif");
+    }
+  }
+
+  // Zone utilisateur : nom + déconnexion, ou lien de connexion
+  var zone = document.getElementById("navUser");
+
+  function showAnonymous() {
+    zone.textContent = "";
+    var a = document.createElement("a");
+    a.href = "/connexion";
+    a.textContent = "Connexion";
+    zone.appendChild(a);
+  }
+
+  function showUser(user) {
+    zone.textContent = "";
+    var nom = document.createElement("span");
+    nom.textContent = user.nom;
+    if (user.role === "administrateur") {
+      var lienAdmin = document.createElement("a");
+      lienAdmin.href = "/admin/";
+      lienAdmin.textContent = "Administration";
+      zone.appendChild(lienAdmin);
+    }
+    zone.appendChild(nom);
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn-lien";
+    b.textContent = "Se déconnecter";
+    b.addEventListener("click", function () {
+      b.disabled = true;
+      fetch("/auth/logout", { method: "POST" })
+        .then(function () { location.href = "/connexion"; })
+        .catch(function () { location.href = "/connexion"; });
+    });
+    zone.appendChild(b);
+  }
+
+  fetch("/api/me")
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d && d.ok) { showUser(d.data); } else { showAnonymous(); }
+    })
+    .catch(showAnonymous);
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

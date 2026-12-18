@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz Challenge — TriPlay</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    margin: 0; padding: 1rem;
+    background: #f5f5f5;
+  }
+  h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+  .card {
+    background: white; border-radius: 12px; padding: 1rem;
+    max-width: 640px; margin: 0 auto;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  }
+  .stats { text-align: center; margin-bottom: 0.75rem; font-size: 0.95rem; }
+  .stats b { color: #2c3e50; font-size: 1.1rem; }
+  #instructions {
+    font-size: 0.85rem; color: #7f8c8d; text-align: center;
+    margin-bottom: 0.75rem;
+  }
+  #progress {
+    height: 8px; background: #ecf0f1; border-radius: 4px;
+    overflow: hidden; margin-bottom: 1rem;
+  }
+  #progressBar { height: 100%; width: 0; background: #27ae60; transition: width 0.25s; }
+  #quizBox { display: none; }
+  #question {
+    font-size: 1.15rem; line-height: 1.4; margin: 0 0 1rem; color: #2c3e50;
+  }
+  #options { display: grid; gap: 0.6rem; margin-bottom: 0.5rem; }
+  .option {
+    width: 100%; padding: 0.85rem 1rem; text-align: left;
+    background: white; color: #2c3e50;
+    border: 2px solid #bdc3c7; border-radius: 10px;
+    font-size: 1rem; font-weight: normal; cursor: pointer;
+  }
+  .option:hover:enabled { border-color: #27ae60; background: #f1f8e9; }
+  .option:focus-visible { outline: 3px solid #27ae60; outline-offset: 2px; }
+  .option.selected { border-color: #2980b9; background: #eaf3fb; font-weight: bold; }
+  .option:disabled { cursor: default; }
+  .option .key { color: #7f8c8d; margin-right: 0.6rem; font-weight: bold; }
+  #btnMain {
+    width: 100%; padding: 0.75rem; border: none;
+    border-radius: 8px; background: #27ae60; color: white;
+    font-size: 1rem; font-weight: bold; cursor: pointer;
+  }
+  #btnMain:hover:enabled { background: #219a52; }
+  #btnMain:disabled { background: #95a5a6; cursor: not-allowed; }
+  #result {
+    margin-top: 1rem; padding: 1rem;
+    background: #e8f6f3; border-radius: 8px; display: none;
+    text-align: center;
+  }
+  #result h2 { margin: 0 0 0.5rem; color: #16a085; font-size: 1.2rem; }
+  #result p { margin: 0.25rem 0; font-size: 1rem; }
+  #result.error { background: #fdecea; }
+  #result.error h2 { color: #e74c3c; }
+  #resultError { color: #e74c3c; display: none; }
+  #review { display: none; margin-top: 1rem; }
+  #review h3 { font-size: 1rem; margin: 0 0 0.5rem; }
+  .rev-item {
+    padding: 0.6rem 0.8rem; margin-bottom: 0.5rem; border-radius: 8px;
+    border-left: 5px solid #bdc3c7; background: #f8f9f9; font-size: 0.92rem;
+  }
+  .rev-item.ok { border-left-color: #27ae60; background: #eafaf1; }
+  .rev-item.ko { border-left-color: #e74c3c; background: #fdedec; }
+  .rev-q { font-weight: bold; margin-bottom: 0.2rem; }
+  .rev-line { color: #566573; }
+  .muted { color: #7f8c8d; font-size: 0.85rem; text-align: center; margin: 0.75rem 0 0; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Quiz Challenge</h1>
+  <div class="stats">
+    Question : <b id="qCount">0/10</b> &nbsp;|&nbsp; Temps : <b id="timer">0:00</b>
+  </div>
+  <div id="instructions">10 questions de culture générale. Bonne réponse : +10 points, mauvaise : −5. Durée maximale : 10 minutes.</div>
+  <div id="progress"><div id="progressBar"></div></div>
+
+  <div id="quizBox">
+    <p id="question"></p>
+    <div id="options"></div>
+  </div>
+
+  <button id="btnMain">Commencer</button>
+
+  <div id="result">
+    <h2 id="resultTitle">Partie terminée !</h2>
+    <p id="resultDetail">Réponses : <b>-</b></p>
+    <p id="resultPoints">Points : <b>-</b></p>
+    <p id="resultGlobal">Score global : <b>-</b></p>
+    <p id="resultError"></p>
+  </div>
+
+  <div id="review">
+    <h3>Correction</h3>
+    <div id="reviewList"></div>
+  </div>
+
+  <p class="muted">La correction s'affiche à la fin de la partie. Raccourcis : touches 1 à 4.</p>
+</div>
+
+<script>
+(function () {
+  var TOTAL = 10;
+  var MAX_SECONDS = 600;
+  var NEXT_DELAY = 350;
+
+  var qCountEl = document.getElementById("qCount");
+  var timerEl = document.getElementById("timer");
+  var instructionsEl = document.getElementById("instructions");
+  var progressBar = document.getElementById("progressBar");
+  var quizBox = document.getElementById("quizBox");
+  var questionEl = document.getElementById("question");
+  var optionsEl = document.getElementById("options");
+  var btnMain = document.getElementById("btnMain");
+  var resultEl = document.getElementById("result");
+  var resultTitle = document.getElementById("resultTitle");
+  var resultDetail = document.getElementById("resultDetail");
+  var resultPoints = document.getElementById("resultPoints");
+  var resultGlobal = document.getElementById("resultGlobal");
+  var resultError = document.getElementById("resultError");
+  var reviewEl = document.getElementById("review");
+  var reviewList = document.getElementById("reviewList");
+
+  var state = "ready";
+  var gameId = null;
+  var questions = [];
+  var answers = [];
+  var current = 0;
+  var startTime = 0;
+  var timerInterval = null;
+  var locked = false;
+
+  function formatTime(sec) {
+    var s = Math.floor(sec);
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    return m + ":" + (r < 10 ? "0" : "") + r;
+  }
+
+  function resetResult() {
+    resultEl.style.display = "none";
+    resultEl.className = "";
+    resultTitle.textContent = "Partie terminée !";
+    resultDetail.innerHTML = "Réponses : <b>-</b>";
+    resultPoints.innerHTML = "Points : <b>-</b>";
+    resultGlobal.innerHTML = "Score global : <b>-</b>";
+    resultError.style.display = "none";
+    resultError.textContent = "";
+    reviewEl.style.display = "none";
+    reviewList.textContent = "";
+  }
+
+  function showError(message) {
+    resultEl.className = "error";
+    resultEl.style.display = "block";
+    resultTitle.textContent = "Partie non enregistrée";
+    resultError.style.display = "block";
+    resultError.textContent = message;
+    resultDetail.innerHTML = "Réponses : <b>-</b>";
+    resultPoints.innerHTML = "Points : <b>-</b>";
+    resultGlobal.innerHTML = "Score global : <b>-</b>";
+  }
+
+  function showQuestion() {
+    var q = questions[current];
+    locked = false;
+    qCountEl.textContent = (current + 1) + "/" + TOTAL;
+    progressBar.style.width = (current / TOTAL * 100) + "%";
+    questionEl.textContent = q.question;
+    optionsEl.textContent = "";
+    q.choix.forEach(function (label, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "option";
+      var key = document.createElement("span");
+      key.className = "key";
+      key.textContent = (i + 1) + ".";
+      b.appendChild(key);
+      b.appendChild(document.createTextNode(label));
+      b.addEventListener("click", function () { choose(i, b); });
+      optionsEl.appendChild(b);
+    });
+  }
+
+  function choose(index, button) {
+    if (state !== "running" || locked) return;
+    locked = true;
+    answers[current] = index;
+    button.classList.add("selected");
+    var all = optionsEl.querySelectorAll(".option");
+    for (var i = 0; i < all.length; i++) all[i].disabled = true;
+    setTimeout(function () {
+      if (state !== "running") return;
+      current += 1;
+      if (current >= TOTAL) {
+        finishGame();
+      } else {
+        showQuestion();
+      }
+    }, NEXT_DELAY);
+  }
+
+  function tick() {
+    if (state !== "running") return;
+    var elapsed = (performance.now() - startTime) / 1000;
+    timerEl.textContent = formatTime(elapsed);
+    if (elapsed >= MAX_SECONDS) finishGame();
+  }
+
+  function startGame() {
+    btnMain.disabled = true;
+    btnMain.textContent = "Chargement...";
+    resetResult();
+
+    fetch("/games/quiz/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({})
+    })
+    .then(function (resp) {
+      return resp.json().then(function (data) { return { status: resp.status, data: data }; });
+    })
+    .then(function (r) {
+      if (!r.data.ok) {
+        showError(r.status === 401
+          ? "Session expirée : reconnectez-vous puis réessayez."
+          : (r.data.error || "Impossible de démarrer la partie"));
+        btnMain.disabled = false;
+        btnMain.textContent = "Commencer";
+        return;
+      }
+      gameId = r.data.data.game_id;
+      questions = r.data.data.questions;
+      answers = [];
+      for (var i = 0; i < TOTAL; i++) answers.push(null);
+      current = 0;
+      state = "running";
+      startTime = performance.now();
+      timerEl.textContent = "0:00";
+      instructionsEl.textContent = "Cliquez sur la bonne réponse. Vous ne pouvez pas revenir en arrière.";
+      quizBox.style.display = "block";
+      btnMain.style.display = "none";
+      showQuestion();
+      timerInterval = setInterval(tick, 500);
+    })
+    .catch(function () {
+      showError("Erreur réseau au démarrage.");
+      btnMain.disabled = false;
+      btnMain.textContent = "Commencer";
+    });
+  }
+
+  function finishGame() {
+    if (state !== "running") return;
+    state = "finished";
+    clearInterval(timerInterval);
+    timerInterval = null;
+    progressBar.style.width = "100%";
+    quizBox.style.display = "none";
+    instructionsEl.textContent = "Partie terminée.";
+    btnMain.style.display = "block";
+    btnMain.disabled = true;
+    btnMain.textContent = "Envoi...";
+
+    fetch("/games/quiz/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ game_id: gameId, reponses: answers })
+    })
+    .then(function (resp) {
+      return resp.json().then(function (data) { return { status: resp.status, data: data }; });
+    })
+    .then(function (r) {
+      if (r.data.ok) {
+        showResult(r.data.data);
+      } else {
+        showError(r.status === 401
+          ? "Session expirée : reconnectez-vous."
+          : (r.data.error || "Erreur"));
+      }
+    })
+    .catch(function () {
+      showError("Erreur réseau : la partie n'a pas été enregistrée.");
+    })
+    .then(function () {
+      btnMain.disabled = false;
+      btnMain.textContent = "Rejouer";
+    });
+  }
+
+  function showResult(d) {
+    resultEl.className = "";
+    resultEl.style.display = "block";
+    resultTitle.textContent = "Partie terminée !";
+    resultError.style.display = "none";
+    resultDetail.innerHTML = "Bonnes : <b>" + d.bonnes + "</b> | Mauvaises : <b>" +
+      d.mauvaises + "</b> | Sans réponse : <b>" + d.sans_reponse + "</b>";
+    resultPoints.innerHTML = "Points : <b>" + d.points + "</b>";
+    resultGlobal.innerHTML = "Score global : <b>" + d.new_global + "</b>";
+
+    reviewList.textContent = "";
+    for (var i = 0; i < questions.length; i++) {
+      var q = questions[i];
+      var given = answers[i];
+      var good = d.corrections[i];
+      var item = document.createElement("div");
+      item.className = "rev-item " + (given === good ? "ok" : (given === null ? "" : "ko"));
+
+      var title = document.createElement("div");
+      title.className = "rev-q";
+      title.textContent = (i + 1) + ". " + q.question;
+      item.appendChild(title);
+
+      var line1 = document.createElement("div");
+      line1.className = "rev-line";
+      line1.textContent = "Votre réponse : " + (given === null ? "aucune" : q.choix[given]);
+      item.appendChild(line1);
+
+      if (given !== good) {
+        var line2 = document.createElement("div");
+        line2.className = "rev-line";
+        line2.textContent = "Bonne réponse : " + q.choix[good];
+        item.appendChild(line2);
+      }
+      reviewList.appendChild(item);
+    }
+    reviewEl.style.display = "block";
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (state !== "running" || locked) return;
+    var n = parseInt(e.key, 10);
+    if (n >= 1 && n <= 4) {
+      var all = optionsEl.querySelectorAll(".option");
+      if (all[n - 1]) choose(n - 1, all[n - 1]);
+    }
+  });
+
+  btnMain.addEventListener("click", function () {
+    if (state === "ready" || state === "finished") {
+      state = "ready";
+      progressBar.style.width = "0";
+      qCountEl.textContent = "0/" + TOTAL;
+      startGame();
+    }
+  });
+})();
+</script>
+</body>
+</html>

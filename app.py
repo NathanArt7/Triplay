@@ -28,6 +28,14 @@ def create_app():
     @app.route("/")
     def index():
         return render_template("index.html")
+    
+    @app.route("/connexion")
+    def connexion():
+        return render_template("connexion.html")
+
+    @app.route("/classement")
+    def classement():
+        return render_template("classement.html")
 
     @app.route("/health")
     def health():

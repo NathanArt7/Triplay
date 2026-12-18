@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}Classement{% endblock %}
+
+{% block styles %}
+  .entete { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+  .entete h1 { margin: 0; }
+  #statut { font-size: 0.82rem; color: var(--gris); display: flex; align-items: center; gap: 0.4rem; }
+  .pastille { width: 9px; height: 9px; border-radius: 50%; background: var(--vert); display: inline-block; }
+  .pastille.hors-ligne { background: #e74c3c; }
+  .pastille.pause { background: #f39c12; }
+
+  #moi {
+    background: var(--vert-clair); border: 2px solid var(--vert); border-radius: 10px;
+    padding: 0.75rem 1rem; margin-bottom: 1rem; text-align: center; display: none;
+  }
+  #moi b { font-size: 1.2rem; }
+  #invite {
+    background: #fef9e7; border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1rem;
+    text-align: center; display: none; font-size: 0.92rem;
+  }
+  #invite a { color: var(--vert-fonce); font-weight: bold; }
+
+  table.classement { width: 100%; border-collapse: collapse; }
+  table.classement th {
+    text-align: left; font-size: 0.8rem; color: var(--gris); font-weight: normal;
+    padding: 0.4rem 0.5rem; border-bottom: 2px solid #ecf0f1;
+  }
+  table.classement td { padding: 0.65rem 0.5rem; border-bottom: 1px solid #ecf0f1; }
+  table.classement .rang { width: 3.2rem; font-weight: bold; text-align: center; }
+  table.classement .score { text-align: right; font-weight: bold; white-space: nowrap; }
+  table.classement th.score { text-align: right; }
+  table.classement th.rang { text-align: center; }
+  table.classement .joueur { overflow-wrap: anywhere; }
+  table.classement tr.moi td { background: var(--vert-clair); }
+  table.classement tr.moi .joueur::after { content: " (vous)"; color: var(--vert-fonce); font-size: 0.85rem; }
+  table.classement tr.podium-1 .rang { color: #d4ac0d; font-size: 1.15rem; }
+  table.classement tr.podium-2 .rang { color: #7f8c8d; font-size: 1.1rem; }
+  table.classement tr.podium-3 .rang { color: #a04000; font-size: 1.05rem; }
+
+  #vide { text-align: center; color: var(--gris); padding: 1.5rem 0; display: none; }
+  .pagination { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: 1rem; }
+  .pagination .bouton { width: auto; padding: 0.5rem 1rem; font-size: 0.92rem; }
+  #infoPage { font-size: 0.85rem; color: var(--gris); text-align: center; flex: 1; }
+{% endblock %}
+
+{% block content %}
+<div class="conteneur">
+  <div class="carte">
+    <div class="entete">
+      <h1>Classement général</h1>
+      <div id="statut" aria-live="polite"><span class="pastille" id="pastille"></span><span id="statutTexte">Chargement...</span></div>
+    </div>
+
+    <div id="moi">Votre position : <b id="moiRang">-</b> &nbsp;|&nbsp; Score : <b id="moiScore">-</b></div>
+    <div id="invite"><a href="/connexion?next=/classement">Connectez-vous</a> pour voir votre position dans le classement.</div>
+
+    <table class="classement">
+      <thead>
+        <tr><th class="rang">Rang</th><th>Joueur</th><th class="score">Score</th></tr>
+      </thead>
+      <tbody id="corps"></tbody>
+    </table>
+    <div id="vide">Aucun joueur pour le moment.</div>
+
+    <div class="pagination">
+      <button type="button" class="bouton secondaire" id="btnPrec">Précédent</button>
+      <span id="infoPage"></span>
+      <button type="button" class="bouton secondaire" id="btnSuiv">Suivant</button>
+    </div>
+  </div>
+  <p class="muted" style="text-align:center">Le classement se met à jour automatiquement toutes les 2 secondes.</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var PAR_PAGE = 20;
+  var INTERVALLE = 2000;
+
+  var corps = document.getElementById("corps");
+  var vide = document.getElementById("vide");
+  var moiBloc = document.getElementById("moi");
+  var moiRang = document.getElementById("moiRang");
+  var moiScore = document.getElementById("moiScore");
+  var invite = document.getElementById("invite");
+  var pastille = document.getElementById("pastille");
+  var statutTexte = document.getElementById("statutTexte");
+  var btnPrec = document.getElementById("btnPrec");
+  var btnSuiv = document.getElementById("btnSuiv");
+  var infoPage = document.getElementById("infoPage");
+
+  var page = 0;
+  var total = 0;
+  var monRang = null;
+  var derniereSignature = "";
+  var enCours = false;
+  var minuteur = null;
+
+  function statut(classe, texte) {
+    pastille.className = "pastille" + (classe ? " " + classe : "");
+    statutTexte.textContent = texte;
+  }
+
+  function lireJson(url) {
+    return fetch(url).then(function (r) {
+      return r.json().then(
+        function (d) { return { status: r.status, data: d }; },
+        function () { return { status: r.status, data: { ok: false } }; }
+      );
+    });
+  }
+
+  function nomAffiche(joueur) {
+    var texte = String(joueur);
+    var m = /^user:(\d+)$/.exec(texte);
+    return m ? "Joueur n°" + m[1] : texte;
+  }
+
+  function dessiner(lignes, offset) {
+    var signature = JSON.stringify([lignes, offset, monRang]);
+    if (signature === derniereSignature) return;
+    derniereSignature = signature;
+
+    corps.textContent = "";
+    lignes.forEach(function (l) {
+      var tr = document.createElement("tr");
+      if (l.rank <= 3) tr.className = "podium-" + l.rank;
+      if (monRang !== null && l.rank === monRang) tr.className += " moi";
+
+      var tdRang = document.createElement("td");
+      tdRang.className = "rang";
+      tdRang.textContent = l.rank;
+      var tdJoueur = document.createElement("td");
+      tdJoueur.className = "joueur";
+      tdJoueur.textContent = nomAffiche(l.player);
+      var tdScore = document.createElement("td");
+      tdScore.className = "score";
+      tdScore.textContent = l.score;
+
+      tr.appendChild(tdRang);
+      tr.appendChild(tdJoueur);
+      tr.appendChild(tdScore);
+      corps.appendChild(tr);
+    });
+    vide.style.display = lignes.length ? "none" : "block";
+  }
+
+  function majPagination() {
+    var nbPages = Math.max(1, Math.ceil(total / PAR_PAGE));
+    if (page > nbPages - 1) page = nbPages - 1;
+    infoPage.textContent = "Page " + (page + 1) + " / " + nbPages + " (" + total + " joueur" + (total > 1 ? "s" : "") + ")";
+    btnPrec.disabled = page <= 0;
+    btnSuiv.disabled = page >= nbPages - 1;
+  }
+
+  function actualiser() {
+    if (enCours) return Promise.resolve();
+    enCours = true;
+    var offset = page * PAR_PAGE;
+
+    return Promise.all([
+      lireJson("/api/leaderboard?limit=" + PAR_PAGE + "&offset=" + offset),
+      lireJson("/api/leaderboard/me"),
+      lireJson("/api/leaderboard/count")
+    ]).then(function (res) {
+      var liste = res[0], moi = res[1], compte = res[2];
+      if (!liste.data.ok) throw new Error("liste");
+
+      if (compte.data.ok) total = compte.data.data.count;
+
+      if (moi.data.ok) {
+        monRang = moi.data.data.rank;
+        moiRang.textContent = "n°" + moi.data.data.rank;
+        moiScore.textContent = moi.data.data.score;
+        moiBloc.style.display = "block";
+        invite.style.display = "none";
+      } else {
+        monRang = null;
+        moiBloc.style.display = "none";
+        invite.style.display = moi.status === 401 ? "block" : "none";
+      }
+
+      dessiner(liste.data.data, offset);
+      majPagination();
+      var h = new Date().toLocaleTimeString("fr-FR");
+      statut("", "À jour (" + h + ")");
+    }).catch(function () {
+      statut("hors-ligne", "Connexion perdue, nouvelle tentative...");
+    }).then(function () {
+      enCours = false;
+    });
+  }
+
+  function demarrer() {
+    if (minuteur) return;
+    actualiser();
+    minuteur = setInterval(actualiser, INTERVALLE);
+  }
+
+  function arreter() {
+    if (!minuteur) return;
+    clearInterval(minuteur);
+    minuteur = null;
+    statut("pause", "En pause (onglet inactif)");
+  }
+
+  // Pas de requêtes inutiles quand l'onglet n'est pas visible
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { arreter(); } else { demarrer(); }
+  });
+
+  btnPrec.addEventListener("click", function () {
+    if (page > 0) { page -= 1; derniereSignature = ""; actualiser(); }
+  });
+  btnSuiv.addEventListener("click", function () {
+    page += 1; derniereSignature = ""; actualiser();
+  });
+
+  demarrer();
+})();
+</script>
+{% endblock %}

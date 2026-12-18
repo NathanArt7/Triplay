@@ -1,0 +1,391 @@
+{% extends "base.html" %}
+{% block title %}Administration{% endblock %}
+
+{% block styles %}
+  .conteneur.large { max-width: 1000px; }
+  h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
+  .ligne-outils { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+  .ligne-outils input[type="search"] {
+    flex: 1; min-width: 12rem; padding: 0.6rem; font-size: 1rem;
+    border: 2px solid var(--bordure); border-radius: 8px;
+  }
+  .defile { overflow-x: auto; }
+  table.liste { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  table.liste th {
+    text-align: left; font-size: 0.78rem; color: var(--gris); font-weight: normal;
+    padding: 0.4rem 0.5rem; border-bottom: 2px solid #ecf0f1; white-space: nowrap;
+  }
+  table.liste td { padding: 0.55rem 0.5rem; border-bottom: 1px solid #ecf0f1; vertical-align: top; }
+  table.liste .num { text-align: right; white-space: nowrap; }
+  table.liste th.num { text-align: right; }
+  table.liste .gras { font-weight: bold; }
+  table.liste tr.choisi td { background: var(--vert-clair); }
+  .etiquette-admin {
+    background: #fdebd0; color: #a04000; border-radius: 4px;
+    padding: 0.05rem 0.4rem; font-size: 0.75rem; margin-left: 0.3rem;
+  }
+  .positif { color: #1e8449; font-weight: bold; }
+  .negatif { color: var(--erreur); font-weight: bold; }
+  .petit-bouton {
+    background: white; border: 1px solid var(--bordure); border-radius: 6px;
+    padding: 0.3rem 0.7rem; font-size: 0.85rem; cursor: pointer; color: var(--texte);
+  }
+  .petit-bouton:hover:enabled { border-color: var(--vert); color: var(--vert-fonce); }
+  .petit-bouton:disabled { opacity: 0.5; cursor: not-allowed; }
+  .pagination { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
+  .pagination .bouton { width: auto; padding: 0.45rem 1rem; font-size: 0.9rem; }
+  #infoPage { font-size: 0.85rem; color: var(--gris); }
+
+  #panneau { border: 2px solid var(--vert); }
+  #panneau .champ { margin-bottom: 0.8rem; }
+  #panneau label { display: block; font-size: 0.9rem; font-weight: bold; margin-bottom: 0.25rem; }
+  #panneau input[type="number"], #panneau input[type="text"] {
+    width: 100%; padding: 0.6rem; font-size: 1rem;
+    border: 2px solid var(--bordure); border-radius: 8px;
+  }
+  #panneau .aide { font-size: 0.8rem; color: var(--gris); margin-top: 0.2rem; }
+  #joueurChoisi { font-size: 1rem; margin-bottom: 0.8rem; }
+  .boutons-panneau { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+  .boutons-panneau .bouton { width: auto; min-width: 9rem; }
+  #confirmation {
+    display: none; background: #fef9e7; border-radius: 8px; padding: 0.7rem;
+    margin-bottom: 0.8rem; font-size: 0.95rem;
+  }
+  .alerte { display: none; padding: 0.7rem; border-radius: 8px; margin-bottom: 0.8rem; font-size: 0.92rem; }
+  .alerte.visible { display: block; }
+  .alerte.erreur { background: var(--erreur-fond); color: var(--erreur); }
+  .alerte.succes { background: #eafaf1; color: #1e8449; }
+  #videUsers, #videHistorique { text-align: center; color: var(--gris); padding: 1rem 0; display: none; }
+{% endblock %}
+
+{% block content %}
+<div class="conteneur large">
+
+  <div class="carte" id="panneau">
+    <h2>Ajuster le score d'un joueur</h2>
+    <div id="alerte" class="alerte" role="alert"></div>
+    <div id="joueurChoisi" class="muted">Choisissez un joueur dans la liste ci-dessous (bouton « Ajuster »).</div>
+
+    <form id="formAjust" novalidate>
+      <div class="champ">
+        <label for="points">Points à ajouter (positif) ou retirer (négatif)</label>
+        <input type="number" id="points" step="1" min="-10000" max="10000" inputmode="numeric" disabled>
+        <div class="aide">Entier non nul, 10 000 au maximum. Le score global ne peut pas descendre sous 0.</div>
+      </div>
+      <div class="champ">
+        <label for="motif">Motif (obligatoire, visible dans l'historique)</label>
+        <input type="text" id="motif" maxlength="200" disabled>
+        <div class="aide">3 à 200 caractères.</div>
+      </div>
+      <div id="confirmation" role="status"></div>
+      <div class="boutons-panneau">
+        <button type="submit" class="bouton" id="btnValider" disabled>Appliquer</button>
+        <button type="button" class="bouton secondaire" id="btnAnnuler" disabled>Annuler</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="carte">
+    <h2>Joueurs</h2>
+    <div class="ligne-outils">
+      <input type="search" id="recherche" placeholder="Rechercher par nom ou email" aria-label="Rechercher un joueur">
+    </div>
+    <div class="defile">
+      <table class="liste">
+        <thead>
+          <tr>
+            <th>Rang</th><th>Joueur</th><th class="num">Click</th><th class="num">Typing</th>
+            <th class="num">Quiz</th><th class="num">Ajust.</th><th class="num">Global</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="corpsJoueurs"></tbody>
+      </table>
+    </div>
+    <div id="videUsers">Aucun joueur trouvé.</div>
+    <div class="pagination">
+      <button type="button" class="bouton secondaire" id="btnPrec">Précédent</button>
+      <span id="infoPage"></span>
+      <button type="button" class="bouton secondaire" id="btnSuiv">Suivant</button>
+    </div>
+  </div>
+
+  <div class="carte">
+    <h2>Historique des ajustements</h2>
+    <div class="defile">
+      <table class="liste">
+        <thead>
+          <tr><th>Date</th><th>Administrateur</th><th>Joueur</th><th class="num">Demandé</th><th class="num">Appliqué</th><th>Motif</th></tr>
+        </thead>
+        <tbody id="corpsHistorique"></tbody>
+      </table>
+    </div>
+    <div id="videHistorique">Aucun ajustement pour le moment.</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var PAR_PAGE = 15;
+
+  var recherche = document.getElementById("recherche");
+  var corpsJoueurs = document.getElementById("corpsJoueurs");
+  var videUsers = document.getElementById("videUsers");
+  var btnPrec = document.getElementById("btnPrec");
+  var btnSuiv = document.getElementById("btnSuiv");
+  var infoPage = document.getElementById("infoPage");
+  var corpsHistorique = document.getElementById("corpsHistorique");
+  var videHistorique = document.getElementById("videHistorique");
+
+  var panneau = document.getElementById("panneau");
+  var alerte = document.getElementById("alerte");
+  var joueurChoisi = document.getElementById("joueurChoisi");
+  var form = document.getElementById("formAjust");
+  var champPoints = document.getElementById("points");
+  var champMotif = document.getElementById("motif");
+  var confirmation = document.getElementById("confirmation");
+  var btnValider = document.getElementById("btnValider");
+  var btnAnnuler = document.getElementById("btnAnnuler");
+
+  var page = 0;
+  var total = 0;
+  var choisi = null;          // {id, nom, score_global}
+  var enAttenteConfirmation = false;
+  var delaiRecherche = null;
+
+  function lireJson(url, options) {
+    return fetch(url, options).then(function (r) {
+      return r.json().then(
+        function (d) { return { status: r.status, data: d }; },
+        function () { return { status: r.status, data: { ok: false, error: "Réponse inattendue" } }; }
+      );
+    });
+  }
+
+  function message(type, texte) {
+    alerte.className = "alerte visible " + type;
+    alerte.textContent = texte;
+  }
+  function effacerMessage() {
+    alerte.className = "alerte";
+    alerte.textContent = "";
+  }
+
+  function cellule(texte, classe) {
+    var td = document.createElement("td");
+    if (classe) td.className = classe;
+    td.textContent = texte;
+    return td;
+  }
+
+  function signe(n) { return (n > 0 ? "+" : "") + n; }
+
+  function formaterDate(ms) {
+    return new Date(ms).toLocaleString("fr-FR", {
+      day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
+    });
+  }
+
+  // ---------- Liste des joueurs ----------
+  function chargerJoueurs() {
+    var q = encodeURIComponent(recherche.value.trim());
+    var url = "/admin/users?limit=" + PAR_PAGE + "&offset=" + (page * PAR_PAGE) + "&q=" + q;
+    return lireJson(url).then(function (r) {
+      if (!r.data.ok) {
+        message("erreur", r.status === 403 || r.status === 401
+          ? "Accès réservé aux administrateurs."
+          : (r.data.error || "Impossible de charger les joueurs."));
+        return;
+      }
+      total = r.data.data.total;
+      corpsJoueurs.textContent = "";
+      r.data.data.joueurs.forEach(function (j) {
+        var tr = document.createElement("tr");
+        if (choisi && choisi.id === j.id) tr.className = "choisi";
+
+        tr.appendChild(cellule(j.rang));
+        var tdNom = document.createElement("td");
+        var nom = document.createElement("div");
+        nom.className = "gras";
+        nom.textContent = j.nom;
+        if (j.role === "administrateur") {
+          var tag = document.createElement("span");
+          tag.className = "etiquette-admin";
+          tag.textContent = "admin";
+          nom.appendChild(tag);
+        }
+        var email = document.createElement("div");
+        email.className = "muted";
+        email.textContent = j.email;
+        tdNom.appendChild(nom);
+        tdNom.appendChild(email);
+        tr.appendChild(tdNom);
+
+        tr.appendChild(cellule(j.click_score, "num"));
+        tr.appendChild(cellule(j.typing_score, "num"));
+        tr.appendChild(cellule(j.quiz_score, "num"));
+        tr.appendChild(cellule(j.admin_adjust, "num"));
+        tr.appendChild(cellule(j.score_global, "num gras"));
+
+        var tdAction = document.createElement("td");
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "petit-bouton";
+        b.textContent = "Ajuster";
+        b.addEventListener("click", function () { choisirJoueur(j); });
+        tdAction.appendChild(b);
+        tr.appendChild(tdAction);
+
+        corpsJoueurs.appendChild(tr);
+      });
+      videUsers.style.display = r.data.data.joueurs.length ? "none" : "block";
+
+      var nbPages = Math.max(1, Math.ceil(total / PAR_PAGE));
+      infoPage.textContent = "Page " + (page + 1) + " / " + nbPages + " (" + total + " joueur" + (total > 1 ? "s" : "") + ")";
+      btnPrec.disabled = page <= 0;
+      btnSuiv.disabled = page >= nbPages - 1;
+    }).catch(function () {
+      message("erreur", "Erreur réseau.");
+    });
+  }
+
+  // ---------- Historique ----------
+  function chargerHistorique() {
+    return lireJson("/admin/history?limit=50").then(function (r) {
+      if (!r.data.ok) return;
+      corpsHistorique.textContent = "";
+      r.data.data.forEach(function (h) {
+        var tr = document.createElement("tr");
+        tr.appendChild(cellule(formaterDate(h.date_ms)));
+        tr.appendChild(cellule(h.admin));
+        tr.appendChild(cellule(h.joueur));
+        tr.appendChild(cellule(signe(h.demande), "num"));
+        tr.appendChild(cellule(signe(h.applique), "num " + (h.applique >= 0 ? "positif" : "negatif")));
+        tr.appendChild(cellule(h.motif));
+        corpsHistorique.appendChild(tr);
+      });
+      videHistorique.style.display = r.data.data.length ? "none" : "block";
+    }).catch(function () { /* l'historique est secondaire */ });
+  }
+
+  // ---------- Panneau d'ajustement ----------
+  function reinitialiserConfirmation() {
+    enAttenteConfirmation = false;
+    confirmation.style.display = "none";
+    confirmation.textContent = "";
+    btnValider.textContent = "Appliquer";
+  }
+
+  function choisirJoueur(j) {
+    choisi = { id: j.id, nom: j.nom, score_global: j.score_global };
+    joueurChoisi.className = "";
+    joueurChoisi.textContent = "Joueur sélectionné : " + j.nom + " (score global actuel : " + j.score_global + ")";
+    champPoints.disabled = false;
+    champMotif.disabled = false;
+    btnValider.disabled = false;
+    btnAnnuler.disabled = false;
+    effacerMessage();
+    reinitialiserConfirmation();
+    chargerJoueurs();
+    panneau.scrollIntoView({ behavior: "smooth", block: "start" });
+    champPoints.focus();
+  }
+
+  function annuler() {
+    choisi = null;
+    form.reset();
+    champPoints.disabled = true;
+    champMotif.disabled = true;
+    btnValider.disabled = true;
+    btnAnnuler.disabled = true;
+    joueurChoisi.className = "muted";
+    joueurChoisi.textContent = "Choisissez un joueur dans la liste ci-dessous (bouton « Ajuster »).";
+    reinitialiserConfirmation();
+    effacerMessage();
+    chargerJoueurs();
+  }
+
+  btnAnnuler.addEventListener("click", annuler);
+  champPoints.addEventListener("input", reinitialiserConfirmation);
+  champMotif.addEventListener("input", reinitialiserConfirmation);
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!choisi) return;
+    effacerMessage();
+
+    var texte = champPoints.value.trim();
+    var points = Number(texte);
+    var motif = champMotif.value.trim();
+
+    if (texte === "" || !Number.isInteger(points) || points === 0 || Math.abs(points) > 10000) {
+      message("erreur", "Saisissez un nombre entier non nul (10 000 au maximum).");
+      return;
+    }
+    if (motif.length < 3 || motif.length > 200) {
+      message("erreur", "Le motif est obligatoire (3 à 200 caractères).");
+      return;
+    }
+
+    // Première validation : on demande confirmation dans la page
+    if (!enAttenteConfirmation) {
+      enAttenteConfirmation = true;
+      confirmation.textContent = "Confirmer : " + signe(points) + " point(s) pour " + choisi.nom +
+        ", motif « " + motif + " » ?";
+      confirmation.style.display = "block";
+      btnValider.textContent = "Confirmer";
+      return;
+    }
+
+    btnValider.disabled = true;
+    btnValider.textContent = "Envoi...";
+    lireJson("/admin/adjust", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: choisi.id, points: points, motif: motif })
+    }).then(function (r) {
+      if (r.data.ok) {
+        var d = r.data.data;
+        var texteSucces = signe(d.applique) + " point(s) appliqué(s) à " + choisi.nom +
+          ". Nouveau score global : " + d.new_global + ".";
+        if (d.applique !== d.demande) {
+          texteSucces += " (Demandé : " + signe(d.demande) + ", limité pour que le score reste positif.)";
+        }
+        form.reset();
+        choisi = null;
+        champPoints.disabled = true;
+        champMotif.disabled = true;
+        btnAnnuler.disabled = true;
+        joueurChoisi.className = "muted";
+        joueurChoisi.textContent = "Choisissez un joueur dans la liste ci-dessous (bouton « Ajuster »).";
+        reinitialiserConfirmation();
+        message("succes", texteSucces);
+        chargerJoueurs();
+        chargerHistorique();
+        btnValider.disabled = true;
+      } else {
+        reinitialiserConfirmation();
+        message("erreur", r.data.error || "Ajustement impossible.");
+        btnValider.disabled = false;
+      }
+    }).catch(function () {
+      reinitialiserConfirmation();
+      message("erreur", "Erreur réseau : l'ajustement n'a peut-être pas été enregistré. Vérifiez l'historique.");
+      btnValider.disabled = false;
+    });
+  });
+
+  // ---------- Recherche et pagination ----------
+  recherche.addEventListener("input", function () {
+    clearTimeout(delaiRecherche);
+    delaiRecherche = setTimeout(function () { page = 0; chargerJoueurs(); }, 300);
+  });
+  btnPrec.addEventListener("click", function () { if (page > 0) { page -= 1; chargerJoueurs(); } });
+  btnSuiv.addEventListener("click", function () { page += 1; chargerJoueurs(); });
+
+  chargerJoueurs();
+  chargerHistorique();
+})();
+</script>
+{% endblock %}
