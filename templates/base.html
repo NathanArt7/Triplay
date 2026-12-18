@@ -106,6 +106,12 @@
     zone.textContent = "";
     var nom = document.createElement("span");
     nom.textContent = user.nom;
+    if (user.role === "administrateur") {
+      var lienAdmin = document.createElement("a");
+      lienAdmin.href = "/admin/";
+      lienAdmin.textContent = "Administration";
+      zone.appendChild(lienAdmin);
+    }
     zone.appendChild(nom);
     var b = document.createElement("button");
     b.type = "button";
