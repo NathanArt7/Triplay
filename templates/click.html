@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Click Challenge — TriPlay</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    margin: 0; padding: 1rem;
+    background: #f5f5f5;
+  }
+  h1 { font-size: 1.25rem; margin-bottom: 0.5rem; }
+  .card {
+    background: white; border-radius: 12px; padding: 1rem;
+    max-width: 420px; margin: 0 auto;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  }
+  .stats { text-align: center; margin-bottom: 0.75rem; font-size: 0.95rem; }
+  .stats b { color: #2c3e50; font-size: 1.1rem; }
+  #zone {
+    position: relative; height: 300px; border: 3px solid #27ae60;
+    border-radius: 12px; background: #e8f8f5;
+    margin-bottom: 0.75rem; overflow: hidden;
+    user-select: none; touch-action: none;
+  }
+  #zone.ready { background: #f1f8e9; border-color: #7cb342; }
+  #zone.running { background: #e8f8f5; border-color: #27ae60; }
+  #zone.finished { background: #eceff1; border-color: #78909c; opacity: 0.7; pointer-events: none; }
+  #instructions {
+    font-size: 0.85rem; color: #7f8c8d; text-align: center;
+    margin-bottom: 0.75rem;
+  }
+  button {
+    width: 100%; padding: 0.75rem; border: none;
+    border-radius: 8px; background: #95a5a6; color: white;
+    font-size: 1rem; font-weight: bold; cursor: not-allowed;
+  }
+  button:enabled { background: #27ae60; cursor: pointer; }
+  button:enabled:hover { background: #219a52; }
+  button:disabled { display: none; }
+  #result {
+    margin-top: 1rem; padding: 1rem;
+    background: #e8f6f3; border-radius: 8px; display: none;
+    text-align: center;
+  }
+  #result h2 { margin: 0 0 0.5rem; color: #16a085; font-size: 1.2rem; }
+  #result p { margin: 0.25rem 0; font-size: 1rem; }
+  #result.error { background: #fdecea; border-color: #e74c3c; }
+  #result.error h2 { color: #e74c3c; }
+  .small { font-size: 0.85rem; color: #7f8c8d; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Click Challenge</h1>
+  <div class="stats">
+    Temps : <b id="timer">30 s</b> &nbsp;|&nbsp; Clics : <b id="clickCount">0</b> &nbsp;|&nbsp; CPS : <b id="cps">0.00</b>
+  </div>
+  <div id="instructions">Cliquez dans la zone pour démarrer le chrono (30 s)</div>
+  <div id="zone" class="ready"></div>
+  <button id="btnSubmit" disabled>Valider la partie</button>
+  <div id="result">
+    <h2 id="resultTitle">Partie terminée !</h2>
+    <p id="resultClics">Clics : <b>-</b></p>
+    <p id="resultCps">CPS moyen : <b>-</b></p>
+    <p id="resultPoints">Points : <b>-</b></p>
+    <p id="resultGlobal">Score global : <b>-</b></p>
+    <p id="resultError" style="color:#e74c3c; display:none;"></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  var zone = document.getElementById("zone");
+  var timerEl = document.getElementById("timer");
+  var clickCountEl = document.getElementById("clickCount");
+  var cpsEl = document.getElementById("cps");
+  var btnSubmit = document.getElementById("btnSubmit");
+  var resultEl = document.getElementById("result");
+  var resultClics = document.getElementById("resultClics");
+  var resultCps = document.getElementById("resultCps");
+  var resultPoints = document.getElementById("resultPoints");
+  var resultGlobal = document.getElementById("resultGlobal");
+  var resultError = document.getElementById("resultError");
+
+  var state = 'ready';
+  var clicks = 0;
+  var startTime = null;
+  var timerInterval = null;
+  var gameId = null;
+  var resultSent = false;
+  var ignoreUntil = 0;
+  function setState(newState) {
+    state = newState;
+    zone.className = '';
+    zone.classList.add(newState);
+    if (newState === 'ready') {
+      timerEl.textContent = '30 s';
+      clickCountEl.textContent = '0';
+      cpsEl.textContent = '0.00';
+      btnSubmit.disabled = true;
+      btnSubmit.textContent = 'Valider la partie';
+      resultEl.style.display = 'none';
+      resultError.style.display = 'none';
+      resultEl.className = '';
+    } else if (newState === 'finished') {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      btnSubmit.disabled = false;
+      btnSubmit.textContent = 'Rejouer';
+      btnSubmit.onclick = onReplay;
+    }
+  }
+
+  function finishGame() {
+    if (state !== 'running') return;
+    setState('finished');
+    timerEl.textContent = '0 s';
+    cpsEl.textContent = (clicks / 30).toFixed(2);
+    ignoreUntil = performance.now() + 1000;
+    sendResult();
+  }
+
+  function onReplay() {
+    ignoreUntil = performance.now() + 1000;
+    setState('ready');
+    startTime = null;
+    clicks = 0;
+    gameId = null;
+    resultSent = false;
+    resultEl.style.display = 'none';
+    btnSubmit.disabled = true;
+    btnSubmit.textContent = 'Valider la partie';
+    btnSubmit.onclick = null;
+  }
+
+  function updateDisplay() {
+    if (state !== 'running') return;
+    var now = performance.now() / 1000;
+    var elapsed = now - startTime;
+    var remaining = Math.max(0, 30 - Math.floor(elapsed));
+    timerEl.textContent = remaining + ' s';
+    clickCountEl.textContent = clicks;
+    cpsEl.textContent = (clicks / Math.max(elapsed, 0.001)).toFixed(2);
+  }
+
+  function tick() {
+    if (state !== 'running') return;
+    var now = performance.now() / 1000;
+    var elapsed = now - startTime;
+    var remaining = Math.max(0, 30 - Math.floor(elapsed));
+    timerEl.textContent = remaining + ' s';
+    clickCountEl.textContent = clicks;
+    cpsEl.textContent = (clicks / Math.max(elapsed, 0.001)).toFixed(2);
+    if (remaining <= 0) {
+      finishGame();
+    }
+  }
+
+  function sendResult() {
+    if (resultSent || !gameId) return;
+    resultSent = true;
+    btnSubmit.disabled = true;
+    btnSubmit.textContent = 'Envoi...';
+
+    fetch('/games/click/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ game_id: gameId, clics: clicks })
+    })
+    .then(function (resp) { return resp.json(); })
+    .then(function (data) {
+      if (data.ok) {
+        resultEl.style.display = 'block';
+        resultError.style.display = 'none';
+        resultClics.innerHTML = 'Clics : <b>' + clicks + '</b>';
+        var cpsVal = (clicks / 30).toFixed(2);
+        resultCps.innerHTML = 'CPS moyen : <b>' + cpsVal + '</b>';
+        resultPoints.innerHTML = 'Points : <b>' + data.data.points + '</b>';
+        resultGlobal.innerHTML = 'Score global : <b>' + data.data.new_global + '</b>';
+      } else {
+        resultEl.className = 'error';
+        resultEl.style.display = 'block';
+        resultError.style.display = 'block';
+        resultError.textContent = data.error || 'Erreur';
+        resultPoints.innerHTML = 'Points : <b>-</b>';
+        resultGlobal.innerHTML = 'Score global : <b>-</b>';
+      }
+      btnSubmit.disabled = false;
+      btnSubmit.textContent = 'Rejouer';
+      btnSubmit.onclick = onReplay;
+    })
+    .catch(function () {
+      resultEl.className = 'error';
+      resultEl.style.display = 'block';
+      resultError.style.display = 'block';
+      resultError.textContent = 'Erreur réseau';
+      btnSubmit.disabled = false;
+      btnSubmit.textContent = 'Rejouer';
+      btnSubmit.onclick = onReplay;
+    });
+  }
+
+  zone.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    if (state === 'finished' || state === 'ready') {
+      if (state === 'ready') {
+        if (performance.now() < ignoreUntil) return;
+        startTime = performance.now() / 1000;
+        setState('running');
+        clicks = 1;
+        updateDisplay();
+        timerInterval = setInterval(tick, 100);
+        fetch('/games/click/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        })
+        .then(function (resp) { return resp.json(); })
+        .then(function (data) {
+          if (data.ok) {
+            gameId = data.data.game_id;
+          } else {
+            alert(data.error || 'Impossible de démarrer la partie');
+            setState('ready');
+            startTime = null;
+            clearInterval(timerInterval);
+            timerInterval = null;
+          }
+        })
+        .catch(function () {
+          alert('Erreur réseau au démarrage');
+          setState('ready');
+          startTime = null;
+          clearInterval(timerInterval);
+          timerInterval = null;
+        });
+      }
+      return;
+    }
+    if (performance.now() < ignoreUntil) return;
+    var now = performance.now() / 1000;
+    if (now - startTime >= 30) return;
+    clicks += 1;
+    updateDisplay();
+  });
+
+  setState('ready');
+})();
+</script>
+</body>
+</html>

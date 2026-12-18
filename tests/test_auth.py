@@ -3,24 +3,22 @@
 Aucune nouvelle dépendance : uniquement unittest (stdlib) et le client de test Flask.
 L'authentification n'est pas modifiée ; les tests passent par les routes HTTP.
 """
-import unittest
-
 from app import app
 from extensions import redis_client
+from tests.base import TestCase
 
 
-class AuthTestCase(unittest.TestCase):
+class AuthTestCase(TestCase):
     """Cas de tests pour les routes d'authentification."""
 
     def setUp(self):
         """Initialise le client de test et vide Redis avant chaque test."""
         self.app = app
         self.client = self.app.test_client()
-        redis_client.flushdb()
 
     def tearDown(self):
         """Nettoie Redis après chaque test."""
-        redis_client.flushdb()
+        self.flush_test_db()
 
     # --- /auth/register ---
 

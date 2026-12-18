@@ -2,15 +2,12 @@
 
 Base Redis /15. Aucune nouvelle dépendance : uniquement unittest (stdlib).
 """
-import unittest
-
 import redis
 
 from app import app
 from extensions import redis_client
 from services.scores import submit_score, LEADERBOARD_KEY, HISTORY_KEY
-
-TEST_DB = 15
+from tests.base import TestCase
 
 
 def _create_user(r, user_id, nom, email, role="joueur",
@@ -31,24 +28,19 @@ def _create_user(r, user_id, nom, email, role="joueur",
     r.set(f"email:{email}", user_id)
 
 
-class ScoresTestCase(unittest.TestCase):
+class ScoresTestCase(TestCase):
     """Cas de tests pour submit_score."""
 
     def setUp(self):
         self.app = app
         self.client = self.app.test_client()
-        # Switcher redis_client sur la DB de test /15
-        redis_client.select(TEST_DB)
-        redis_client.flushdb()
-        redis_client.set("next_user_id", 0)
-        # Client de vérification sur la même DB
+        # Client de vérification sur la même DB /15
         self.test_redis = redis.Redis.from_url(
             "redis://localhost:6379/15", decode_responses=True
         )
 
     def tearDown(self):
-        redis_client.flushdb()
-        redis_client.select(0)
+        self.flush_test_db()
 
     # --- Double soumission ---
 

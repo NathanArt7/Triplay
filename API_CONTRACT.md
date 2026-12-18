@@ -38,7 +38,9 @@ Toutes les réponses JSON suivent l'un des deux formats :
 | POST | /auth/login | email, mot_de_passe | 200 + user (sans password_hash) | Thérèse |
 | POST | /auth/logout | - | 200 + message | Thérèse |
 | GET | /api/me | - | profil + scores (sans password_hash) | Thérèse |
-| POST | /games/click/submit | clics, durée | points + score global | Romaric |
+| GET | /games/click/ | - | page de jeu HTML | Romaric |
+| POST | /games/click/start | - | 200 + {game_id} | Romaric |
+| POST | /games/click/submit | game_id, clics | points + score global (points = min(100, floor(clics/3 + 0.5)), durée mesurée côté serveur) | Romaric |
 | POST | /games/typing/submit | texte saisi, durée | points + score global | Otniel |
 | POST | /games/quiz/submit | réponses | points + score global | Otniel |
 | GET | /api/leaderboard?limit=10&offset=0 | - | `{ok, data: [{rank, player, score}]}` | Cyrille |
@@ -54,3 +56,5 @@ Toutes les réponses JSON suivent l'un des deux formats :
 
 Règle : le serveur calcule les points (RG03), jamais le navigateur.
 Tous les jeux appellent `services.scores.submit_score(user_id, game, points)`.
+
+Pour le Click Challenge, la durée de la partie est mesurée par le serveur (horodatage de début stocké dans `play:<game_id>`), jamais reçue du navigateur. Le client ne doit pas envoyer de durée.

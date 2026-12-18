@@ -29,21 +29,21 @@ def _create_user(r, user_id, nom, email, click=0, typing=0, quiz=0, admin=0):
     r.set(f"email:{email}", user_id)
 
 
-class LeaderboardTestCase(unittest.TestCase):
+class LeaderboardTestCase(TestCase):
     """Cas de tests pour les routes de classement."""
 
     def setUp(self):
         self.app = app
         self.client = self.app.test_client()
         redis_client.select(TEST_DB)
-        redis_client.flushdb()
+        self.flush_test_db()
         redis_client.set("next_user_id", 0)
         self.test_redis = redis.Redis.from_url(
             "redis://localhost:6379/15", decode_responses=True
         )
 
     def tearDown(self):
-        redis_client.flushdb()
+        self.flush_test_db()
         redis_client.select(0)
 
     def _login(self, user_id):
