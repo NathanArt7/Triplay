@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typing Challenge — TriPlay</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    margin: 0; padding: 1rem;
+    background: #f5f5f5;
+  }
+  h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+  .card {
+    background: white; border-radius: 12px; padding: 1rem;
+    max-width: 640px; margin: 0 auto;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  }
+  .stats { text-align: center; margin-bottom: 0.75rem; font-size: 0.95rem; }
+  .stats b { color: #2c3e50; font-size: 1.1rem; }
+  #instructions {
+    font-size: 0.85rem; color: #7f8c8d; text-align: center;
+    margin-bottom: 0.75rem;
+  }
+  #textBox {
+    min-height: 190px; padding: 0.9rem; margin-bottom: 0.75rem;
+    border: 3px solid #7cb342; border-radius: 12px; background: #f1f8e9;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 1.05rem; line-height: 1.7; color: #95a5a6;
+    user-select: none; -webkit-user-select: none;
+    overflow-wrap: anywhere;
+  }
+  #textBox.running { border-color: #27ae60; background: #e8f8f5; }
+  #textBox.finished { border-color: #78909c; background: #eceff1; }
+  #textBox .ok { color: #1e8449; }
+  #textBox .ko { color: #c0392b; background: #fadbd8; border-radius: 3px; }
+  #textBox .cur { background: #f9e79f; border-radius: 3px; }
+  #input {
+    display: block; width: 100%; height: 90px; padding: 0.6rem;
+    margin-bottom: 0.75rem; resize: none;
+    border: 2px solid #bdc3c7; border-radius: 8px;
+    font-family: Consolas, "Courier New", monospace; font-size: 1rem;
+  }
+  #input:disabled { background: #ecf0f1; color: #95a5a6; }
+  #input:focus { outline: 3px solid #27ae60; outline-offset: 1px; }
+  button {
+    width: 100%; padding: 0.75rem; border: none;
+    border-radius: 8px; background: #27ae60; color: white;
+    font-size: 1rem; font-weight: bold; cursor: pointer;
+  }
+  button:hover { background: #219a52; }
+  button:disabled { background: #95a5a6; cursor: not-allowed; }
+  #result {
+    margin-top: 1rem; padding: 1rem;
+    background: #e8f6f3; border-radius: 8px; display: none;
+    text-align: center;
+  }
+  #result h2 { margin: 0 0 0.5rem; color: #16a085; font-size: 1.2rem; }
+  #result p { margin: 0.25rem 0; font-size: 1rem; }
+  #result.error { background: #fdecea; }
+  #result.error h2 { color: #e74c3c; }
+  #resultError { color: #e74c3c; display: none; }
+  .muted { color: #7f8c8d; font-size: 0.85rem; text-align: center; margin: 0.75rem 0 0; }
+  @media (max-width: 480px) {
+    #textBox { font-size: 0.95rem; min-height: 220px; }
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Typing Challenge</h1>
+  <div class="stats">
+    Temps : <b id="timer">60 s</b> &nbsp;|&nbsp;
+    Vitesse : <b id="wpm">0.0</b> mots/min &nbsp;|&nbsp;
+    Précision : <b id="precision">0</b> %
+  </div>
+  <div id="instructions">Appuyez sur « Commencer » : le chrono de 60 s démarre dès l'affichage du texte.</div>
+  <div id="textBox" aria-live="off">Le texte à recopier apparaîtra ici.</div>
+  <textarea id="input" disabled
+    autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+    placeholder="Tapez le texte ici" aria-label="Zone de saisie"></textarea>
+  <button id="btnMain">Commencer</button>
+  <div id="result">
+    <h2 id="resultTitle">Partie terminée !</h2>
+    <p id="resultWpm">Vitesse : <b>-</b></p>
+    <p id="resultPrecision">Précision : <b>-</b></p>
+    <p id="resultPoints">Points : <b>-</b></p>
+    <p id="resultGlobal">Score global : <b>-</b></p>
+    <p id="resultError"></p>
+  </div>
+  <p class="muted">Le collage et le glisser-déposer sont désactivés.</p>
+</div>
+
+<script>
+(function () {
+  var DURATION = 60;
+
+  var timerEl = document.getElementById("timer");
+  var wpmEl = document.getElementById("wpm");
+  var precisionEl = document.getElementById("precision");
+  var instructionsEl = document.getElementById("instructions");
+  var textBox = document.getElementById("textBox");
+  var input = document.getElementById("input");
+  var btnMain = document.getElementById("btnMain");
+  var resultEl = document.getElementById("result");
+  var resultTitle = document.getElementById("resultTitle");
+  var resultWpm = document.getElementById("resultWpm");
+  var resultPrecision = document.getElementById("resultPrecision");
+  var resultPoints = document.getElementById("resultPoints");
+  var resultGlobal = document.getElementById("resultGlobal");
+  var resultError = document.getElementById("resultError");
+
+  var state = "ready";
+  var target = "";
+  var gameId = null;
+  var startTime = 0;
+  var timerInterval = null;
+  var resultSent = false;
+  var spans = [];
+
+  function norm(s) {
+    return s.replace(/[\u2018\u2019]/g, "'");
+  }
+
+  function computeStats(typed, elapsedSec) {
+    var t = norm(typed);
+    var correct = 0;
+    for (var i = 0; i < t.length; i++) {
+      if (t.charAt(i) === target.charAt(i)) correct++;
+    }
+    var minutes = Math.max(elapsedSec, 1) / 60;
+    return {
+      typed: t.length,
+      correct: correct,
+      wpm: (correct / 5) / minutes,
+      precision: t.length ? (correct / t.length) * 100 : 0
+    };
+  }
+
+  function showStats(st) {
+    wpmEl.textContent = st.wpm.toFixed(1);
+    precisionEl.textContent = st.precision.toFixed(0);
+  }
+
+  function buildText() {
+    textBox.textContent = "";
+    spans = [];
+    for (var i = 0; i < target.length; i++) {
+      var s = document.createElement("span");
+      s.textContent = target.charAt(i);
+      textBox.appendChild(s);
+      spans.push(s);
+    }
+  }
+
+  function renderChars() {
+    var typed = norm(input.value);
+    for (var i = 0; i < spans.length; i++) {
+      var cls = "";
+      if (i < typed.length) {
+        cls = typed.charAt(i) === target.charAt(i) ? "ok" : "ko";
+      } else if (i === typed.length && state === "running") {
+        cls = "cur";
+      }
+      spans[i].className = cls;
+    }
+  }
+
+  function elapsedSeconds() {
+    return (performance.now() - startTime) / 1000;
+  }
+
+  function tick() {
+    if (state !== "running") return;
+    var elapsed = elapsedSeconds();
+    var remaining = Math.max(0, Math.ceil(DURATION - elapsed));
+    timerEl.textContent = remaining + " s";
+    showStats(computeStats(input.value, elapsed));
+    if (elapsed >= DURATION) finishGame(true);
+  }
+
+  function resetResult() {
+    resultEl.style.display = "none";
+    resultEl.className = "";
+    resultError.style.display = "none";
+    resultError.textContent = "";
+    resultTitle.textContent = "Partie terminée !";
+    resultWpm.innerHTML = "Vitesse : <b>-</b>";
+    resultPrecision.innerHTML = "Précision : <b>-</b>";
+    resultPoints.innerHTML = "Points : <b>-</b>";
+    resultGlobal.innerHTML = "Score global : <b>-</b>";
+  }
+
+  function showError(message, st) {
+    resultEl.className = "error";
+    resultEl.style.display = "block";
+    resultTitle.textContent = "Partie non enregistrée";
+    resultError.style.display = "block";
+    resultError.textContent = message;
+    if (st) {
+      resultWpm.innerHTML = "Vitesse : <b>" + st.wpm.toFixed(1) + " mots/min</b>";
+      resultPrecision.innerHTML = "Précision : <b>" + st.precision.toFixed(1) + " %</b>";
+    }
+    resultPoints.innerHTML = "Points : <b>-</b>";
+    resultGlobal.innerHTML = "Score global : <b>-</b>";
+  }
+
+  function startGame() {
+    if (state === "running") return;
+    btnMain.disabled = true;
+    btnMain.textContent = "Chargement...";
+    resetResult();
+
+    fetch("/games/typing/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({})
+    })
+    .then(function (resp) {
+      return resp.json().then(function (data) { return { status: resp.status, data: data }; });
+    })
+    .then(function (r) {
+      if (!r.data.ok) {
+        var msg = r.status === 401
+          ? "Session expirée : reconnectez-vous puis réessayez."
+          : (r.data.error || "Impossible de démarrer la partie");
+        showError(msg, null);
+        btnMain.disabled = false;
+        btnMain.textContent = "Commencer";
+        return;
+      }
+      gameId = r.data.data.game_id;
+      target = r.data.data.texte;
+      resultSent = false;
+      buildText();
+      input.value = "";
+      input.disabled = false;
+      textBox.className = "running";
+      state = "running";
+      startTime = performance.now();
+      timerEl.textContent = DURATION + " s";
+      showStats({ wpm: 0, precision: 0 });
+      instructionsEl.textContent = "Recopiez le texte sans vous arrêter. Entrée est désactivée.";
+      btnMain.style.display = "none";
+      renderChars();
+      input.focus();
+      timerInterval = setInterval(tick, 100);
+    })
+    .catch(function () {
+      showError("Erreur réseau au démarrage.", null);
+      btnMain.disabled = false;
+      btnMain.textContent = "Commencer";
+    });
+  }
+
+  function finishGame(timeUp) {
+    if (state !== "running") return;
+    state = "finished";
+    clearInterval(timerInterval);
+    timerInterval = null;
+
+    var elapsed = Math.min(elapsedSeconds(), DURATION);
+    var st = computeStats(input.value, elapsed);
+    input.disabled = true;
+    textBox.className = "finished";
+    renderChars();
+    timerEl.textContent = timeUp ? "0 s" : Math.max(0, Math.ceil(DURATION - elapsed)) + " s";
+    showStats(st);
+    instructionsEl.textContent = "Partie terminée.";
+
+    btnMain.style.display = "block";
+    btnMain.disabled = true;
+    btnMain.textContent = "Envoi...";
+    sendResult(st);
+  }
+
+  function sendResult(st) {
+    if (resultSent || !gameId) return;
+    resultSent = true;
+
+    fetch("/games/typing/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ game_id: gameId, texte: input.value })
+    })
+    .then(function (resp) {
+      return resp.json().then(function (data) { return { status: resp.status, data: data }; });
+    })
+    .then(function (r) {
+      if (r.data.ok) {
+        var d = r.data.data;
+        resultEl.className = "";
+        resultEl.style.display = "block";
+        resultTitle.textContent = "Partie terminée !";
+        resultError.style.display = "none";
+        resultWpm.innerHTML = "Vitesse : <b>" + d.wpm + " mots/min</b>";
+        resultPrecision.innerHTML = "Précision : <b>" + d.precision + " %</b>";
+        resultPoints.innerHTML = "Points : <b>" + d.points + "</b>";
+        resultGlobal.innerHTML = "Score global : <b>" + d.new_global + "</b>";
+      } else {
+        var msg = r.status === 401
+          ? "Session expirée : reconnectez-vous."
+          : (r.data.error || "Erreur");
+        showError(msg, st);
+      }
+    })
+    .catch(function () {
+      showError("Erreur réseau : la partie n'a pas été enregistrée.", st);
+    })
+    .then(function () {
+      btnMain.disabled = false;
+      btnMain.textContent = "Rejouer";
+    });
+  }
+
+  // Saisie
+  input.addEventListener("input", function () {
+    if (state !== "running") return;
+    if (input.value.length > target.length) {
+      input.value = input.value.slice(0, target.length);
+    }
+    renderChars();
+    if (input.value.length >= target.length) finishGame(false);
+  });
+
+  // Interdictions : collage, glisser-déposer, menu contextuel, couper, retour à la ligne
+  input.addEventListener("beforeinput", function (e) {
+    var t = e.inputType || "";
+    if (t === "insertFromPaste" || t === "insertFromDrop" || t === "insertFromYank" ||
+        t === "insertParagraph" || t === "insertLineBreak") {
+      e.preventDefault();
+    }
+  });
+  ["paste", "drop", "cut", "contextmenu", "dragstart"].forEach(function (name) {
+    input.addEventListener(name, function (e) { e.preventDefault(); });
+  });
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") e.preventDefault();
+  });
+  textBox.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  textBox.addEventListener("copy", function (e) { e.preventDefault(); });
+
+  btnMain.addEventListener("click", function () {
+    if (state === "ready" || state === "finished") {
+      state = "ready";
+      startGame();
+    }
+  });
+})();
+</script>
+</body>
+</html>
